@@ -48,6 +48,23 @@ function createProgram(gl, vertexShader, fragmentShader) {
 }
 
 function main() {
+    const images = ["logo.png", "close-icon.png"];
+    const dataList = [];
+    let index = 0;
+    for (let i = 0; i < images.length; i++) {
+        const image = new Image();
+        dataList.push(image);
+        image.src = images[i];
+        image.onload = function () {
+            index++;
+            if (index >= images.length) {
+                render(dataList);
+            }
+        };
+    }
+}
+
+function render(images) {
     const canvas = document.createElement("canvas");
     document.getElementsByTagName("body")[0].appendChild(canvas);
     canvas.width = 400;
@@ -64,11 +81,14 @@ function main() {
     /** 顶点着色器文本 */
     const vertexSource = `
     attribute vec2 a_position;
+    attribute vec2 a_uv;
     attribute vec4 a_color;
 
     varying vec4 v_color;
+    varying vec2 v_uv;
 
     void main(){
+        v_uv = a_uv;
         v_color = a_color;
         gl_Position = vec4(a_position, 0.0, 1.0);
     }
@@ -78,15 +98,26 @@ function main() {
     const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexSource);
 
     /** 三角形数据 */
-    const positions = [
+    // const positions = [
+    //     // 1
+    //     0, 0,
+    //     // 2
+    //     0.7, 0,
+    //     // 3
+    //     0, 0.5,
+    //     //4
+    //     0.7, 0.5,
+    // ];
+
+    const vertexPosUv = [
         // 1
-        0, 0,
+        -0.5, -0.7, 0, 0,
         // 2
-        0.7, 0,
+        0.5, -0.7, 1, 0,
         // 3
-        0, 0.5,
+        -0.5, 0.7, 0, 1,
         //4
-        0.7, 0.5,
+        0.5, 0.7, 1, 1,
     ];
 
     const colors = [
@@ -133,7 +164,7 @@ function main() {
      */
     const vertexBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertexPosUv), gl.STATIC_DRAW);
     // gl.bufferData(gl.ARRAY_BUFFER, arrayBuffer, gl.STATIC_DRAW);
 
     const colorBuffer = gl.createBuffer();
@@ -152,10 +183,16 @@ function main() {
     precision mediump float;
 
     // uniform vec4 u_color;
+    uniform sampler2D u_image0;
+    uniform sampler2D u_image1;
+
+    varying vec2 v_uv;
     varying vec4 v_color;
 
     void main (){
-        gl_FragColor = v_color;
+        vec4 tex1 = texture2D(u_image0, v_uv);
+        vec4 tex2 = texture2D(u_image1, v_uv);
+        gl_FragColor = tex1 * tex2 * v_color;
     }
     `;
 
@@ -171,12 +208,39 @@ function main() {
     const positionAttributeLocation = gl.getAttribLocation(program, "a_position");
     gl.enableVertexAttribArray(positionAttributeLocation);
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-    gl.vertexAttribPointer(positionAttributeLocation, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(positionAttributeLocation, 2, gl.FLOAT, false, 16, 0);
+
+    const uvAttributeLocation = gl.getAttribLocation(program, "a_uv");
+    gl.enableVertexAttribArray(uvAttributeLocation);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.vertexAttribPointer(uvAttributeLocation, 2, gl.FLOAT, false, 16, 8);
 
     const colorAttributeLocation = gl.getAttribLocation(program, "a_color");
     gl.enableVertexAttribArray(colorAttributeLocation);
     gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
     gl.vertexAttribPointer(colorAttributeLocation, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+
+    if (images.length > 0) {
+        // 修正y轴坐标系的坐标,使图片不会上下颠倒。
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    }
+
+    for (let j = 0; j < images.length; j++) {
+        const image = images[j];
+        const samplerName = `u_image${j}`;
+        const u_image = gl.getUniformLocation(program, samplerName);
+        gl.uniform1i(u_image, j);
+        const texture = gl.createTexture();
+        // 手动激活纹理单元
+        gl.activeTexture(gl.TEXTURE0 + j);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    }
 
     // const vertexColorLocation = gl.getUniformLocation(program, "u_color");
     // gl.uniform4fv(vertexColorLocation, [Math.random(), Math.random(), Math.random(), 1]);
